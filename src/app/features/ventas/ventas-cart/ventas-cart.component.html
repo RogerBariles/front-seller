@@ -228,6 +228,11 @@
         <mat-icon>{{ loading ? 'hourglass_top' : 'check_circle' }}</mat-icon>
         {{ loading ? 'Procesando...' : 'Cobrar ' + (finalTotal | currency:'ARS':'symbol-narrow':'1.2-2') }}
       </button>
+      <button mat-stroked-button type="button" class="write-off-btn"
+        [disabled]="loading || disabled"
+        (click)="writeOff.emit()">
+        <mat-icon>delete_forever</mat-icon> Dar de baja (se tira)
+      </button>
     </form>
   }
 </div>

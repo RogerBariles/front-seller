@@ -18,6 +18,7 @@ import {
   ContabilidadSummary,
   CreateExpenseRequest,
   CreateSaleRequest,
+  WriteOffRequest,
   ExpensePaymentSource,
   ExpenseResponse,
   Payable,
@@ -192,6 +193,11 @@ export class ApiService {
 
   createSale(body: CreateSaleRequest): Observable<Sale> {
     return this.http.post<Sale>(`${this.baseUrl}/sales`, body);
+  }
+
+  /** Dar de baja productos (se tiran): venta negativa a precio de costo. */
+  writeOffProducts(body: WriteOffRequest): Observable<Sale> {
+    return this.http.post<Sale>(`${this.baseUrl}/sales/write-off`, body);
   }
 
   /** Cliente por DNI (mínimo 8 dígitos), o null si no existe. */

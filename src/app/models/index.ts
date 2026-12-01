@@ -1,6 +1,7 @@
 export type UserRole = 'SELLER' | 'ADMIN' | 'SUPER_ADMIN' | 'DEVELOPER';
 export type ProductCategory = 'TORTAS' | 'TARTAS' | 'TARTINES' | 'POSTRES' | 'COTILLON' | 'ALFAJORES';
-export type PaymentMethod = 'EFECTIVO' | 'TARJETA' | 'TRANSFERENCIA' | 'PEDIDOSYA' | 'DEBITO' | 'QR';
+/** BAJA = productos dados de baja (se tiran): venta negativa a precio de costo. */
+export type PaymentMethod = 'EFECTIVO' | 'TARJETA' | 'TRANSFERENCIA' | 'PEDIDOSYA' | 'DEBITO' | 'QR' | 'BAJA';
 export type DiscountType = 'PERCENTAGE' | 'FIXED' | 'PERCENTAGE_EXTRA';
 export type PriceField = 'SALE' | 'PURCHASE' | 'BOTH';
 export type CashRegisterStatus = 'OPEN' | 'CLOSED';
@@ -274,6 +275,11 @@ export interface CustomerRequest {
   email?: string;
 }
 
+export interface WriteOffRequest {
+  items: { productId: string; quantity: number }[];
+  detail: string;
+}
+
 export interface CreateSaleRequest {
   customerId?: string;
   items: SaleItemRequest[];
@@ -538,7 +544,8 @@ export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
   TRANSFERENCIA: 'Transferencia',
   PEDIDOSYA: 'Pedidos Ya',
   DEBITO: 'Débito',
-  QR: 'QR'
+  QR: 'QR',
+  BAJA: 'Baja'
 };
 
 export const ROLE_LABELS: Record<UserRole, string> = {

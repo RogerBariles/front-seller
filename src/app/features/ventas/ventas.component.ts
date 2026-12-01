@@ -24,6 +24,7 @@ import {
   Shift
 } from '../../models';
 import { CustomerDialogComponent } from './customer-dialog/customer-dialog.component';
+import { WriteOffDialogComponent, WriteOffDialogData } from './write-off-dialog/write-off-dialog.component';
 import { SalePrintDialogComponent } from './sale-print-dialog/sale-print-dialog.component';
 import { VentasCartComponent, WELCOME_DISCOUNT_PERCENT } from './ventas-cart/ventas-cart.component';
 import { VentasSearchComponent } from './ventas-search/ventas-search.component';
@@ -216,6 +217,43 @@ export class VentasComponent implements OnInit {
       panelClass: 'responsive-dialog'
     }).afterClosed().subscribe((customer: Customer | undefined) => {
       if (customer) this.customer.set(customer);
+    });
+  }
+
+  /** Dar de baja lo que está en el carrito (productos que se tiran). */
+  openWriteOffDialog(): void {
+    const items = this.cart();
+    if (!items.length || this.loading) return;
+    const data: WriteOffDialogData = {
+      items: items.map(item => ({ name: item.product.name, quantity: item.quantity }))
+    };
+    this.dialog.open(WriteOffDialogComponent, {
+      width: '480px',
+      maxWidth: '95vw',
+      panelClass: 'responsive-dialog',
+      data
+    }).afterClosed().subscribe((reason: string | undefined) => {
+      if (!reason) return;
+      this.loading = true;
+      this.api.writeOffProducts({
+        items: items.map(item => ({ productId: item.product.id, quantity: item.quantity })),
+        detail: reason
+      }).subscribe({
+        next: () => {
+          this.loading = false;
+          this.clearCart();
+          this.mobileView.set('search');
+          this.snack.open('Baja registrada', 'Cerrar', { duration: 3000 });
+        },
+        error: (err) => {
+          this.loading = false;
+          const message = err.error?.message || 'No se pudo registrar la baja';
+          this.snack.open(message, err.status === 409 ? 'Ir a caja' : 'Cerrar', { duration: 5000 })
+            .onAction().subscribe(() => {
+              if (err.status === 409) this.goToCaja();
+            });
+        }
+      });
     });
   }
 

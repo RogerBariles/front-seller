@@ -19,7 +19,8 @@ const CLOSE_PAYMENT_LABELS: Record<PaymentMethod, string> = {
   TRANSFERENCIA: 'TRANSF.',
   PEDIDOSYA: 'PEDIDOS YA',
   DEBITO: 'DEBITO',
-  QR: 'QR'
+  QR: 'QR',
+  BAJA: 'BAJA'
 };
 
 @Component({
@@ -53,6 +54,7 @@ export class ClosePrintDialogComponent {
       case 'PEDIDOSYA': return totals.pedidosYa ?? 0;
       case 'DEBITO': return totals.debito ?? 0;
       case 'QR': return totals.qr ?? 0;
+      default: return 0;
     }
   }
 

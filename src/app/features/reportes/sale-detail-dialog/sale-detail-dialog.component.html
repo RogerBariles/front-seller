@@ -10,6 +10,14 @@
       </span>
     </div>
   }
+  @if (sale.paymentMethod === 'BAJA' && sale.status !== 'CANCELLED') {
+    <div class="alert warning">
+      <span class="alert-body">
+        <strong>Baja de productos</strong> (se tiraron) · venta negativa a precio de costo
+        <br>Motivo: {{ sale.detail }}
+      </span>
+    </div>
+  }
   <section class="meta">
     <p><strong>Fecha:</strong> {{ sale.createdAt | date:'dd/MM/yyyy HH:mm' }}</p>
     <p><strong>Acreditación:</strong> {{ formatIsoDate(sale.accreditedAt) }}</p>

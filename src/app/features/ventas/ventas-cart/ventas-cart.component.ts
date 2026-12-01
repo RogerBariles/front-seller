@@ -46,11 +46,12 @@ export class VentasCartComponent implements OnInit, OnDestroy, OnChanges {
   @Output() discountChange = new EventEmitter<{ productId: string; discountType?: DiscountType | ''; discountValue?: number }>();
   @Output() clear = new EventEmitter<void>();
   @Output() confirmSale = new EventEmitter<void>();
+  @Output() writeOff = new EventEmitter<void>();
   @Output() associateCustomer = new EventEmitter<void>();
   @Output() removeCustomer = new EventEmitter<void>();
 
   readonly welcomePercent = WELCOME_DISCOUNT_PERCENT;
-  readonly paymentMethods = Object.keys(PAYMENT_LABELS) as PaymentMethod[];
+  readonly paymentMethods = (Object.keys(PAYMENT_LABELS) as PaymentMethod[]).filter(pm => pm !== 'BAJA');
   readonly paymentLabels: any = PAYMENT_LABELS;
   readonly paymentIcons: Record<PaymentMethod, string> = {
     EFECTIVO: 'payments',
@@ -58,7 +59,8 @@ export class VentasCartComponent implements OnInit, OnDestroy, OnChanges {
     TRANSFERENCIA: 'account_balance',
     PEDIDOSYA: 'delivery_dining',
     DEBITO: 'credit_score',
-    QR: 'qr_code_2'
+    QR: 'qr_code_2',
+    BAJA: 'delete_forever'
   };
   Math = Math;
   private formSub?: Subscription;

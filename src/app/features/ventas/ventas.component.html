@@ -55,7 +55,8 @@
       [customer]="customer()"
       (associateCustomer)="openCustomerDialog()"
       (removeCustomer)="customer.set(null)"
-      (confirmSale)="submitSale()" />
+      (confirmSale)="submitSale()"
+      (writeOff)="openWriteOffDialog()" />
   </div>
 
   @if (mobileView() === 'search' && cartCount() > 0) {

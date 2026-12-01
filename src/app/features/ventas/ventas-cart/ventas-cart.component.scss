@@ -293,3 +293,10 @@
 .customer-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .customer-text .muted { font-size: 12px; }
 .welcome-tag { color: var(--success-text); font-weight: 600; }
+
+.write-off-btn {
+  width: 100%;
+  margin-top: 8px;
+  color: var(--danger-text) !important;
+  border-color: var(--danger-border) !important;
+}
