@@ -13,7 +13,7 @@
   @if (sale.paymentMethod === 'BAJA' && sale.status !== 'CANCELLED') {
     <div class="alert warning">
       <span class="alert-body">
-        <strong>Baja de productos</strong> (se tiraron) · venta negativa a precio de costo
+        <strong>Baja de productos</strong>
         <br>Motivo: {{ sale.detail }}
       </span>
     </div>

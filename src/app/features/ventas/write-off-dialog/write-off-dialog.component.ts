@@ -18,13 +18,6 @@ export interface WriteOffDialogData {
   template: `
     <h2 mat-dialog-title>Dar de baja productos</h2>
     <mat-dialog-content>
-      <div class="alert warning">
-        <mat-icon>delete_forever</mat-icon>
-        <span class="alert-body">
-          Se descuenta del stock y se registra como <strong>venta negativa a precio de costo</strong>.
-          No mueve la caja.
-        </span>
-      </div>
       <ul class="items">
         @for (item of data.items; track $index) {
           <li><span>{{ item.name }}</span><strong>× {{ item.quantity }}</strong></li>
