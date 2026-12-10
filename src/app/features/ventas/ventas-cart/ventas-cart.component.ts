@@ -6,7 +6,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
-import { CartItem, DiscountType, PAYMENT_LABELS, PaymentMethod, Customer } from '../../../models';
+import { CartItem, Coupon, DiscountType, PAYMENT_LABELS, PaymentMethod, Customer } from '../../../models';
 import { MatIconModule } from '@angular/material/icon';
 
 import { Subscription } from 'rxjs';
@@ -40,6 +40,8 @@ export class VentasCartComponent implements OnInit, OnDestroy, OnChanges {
   @Input() disabled = false;
   /** Cliente asociado a la venta (opcional). */
   @Input() customer: Customer | null = null;
+  /** Cupón canjeado (opcional): reemplaza los demás descuentos. */
+  @Input() coupon: Coupon | null = null;
 
   @Output() removeItem = new EventEmitter<string>();
   @Output() quantityChange = new EventEmitter<{ productId: string; quantity: number }>();
@@ -49,6 +51,8 @@ export class VentasCartComponent implements OnInit, OnDestroy, OnChanges {
   @Output() writeOff = new EventEmitter<void>();
   @Output() associateCustomer = new EventEmitter<void>();
   @Output() removeCustomer = new EventEmitter<void>();
+  @Output() redeemCoupon = new EventEmitter<void>();
+  @Output() removeCoupon = new EventEmitter<void>();
 
   readonly welcomePercent = WELCOME_DISCOUNT_PERCENT;
   readonly paymentMethods = (Object.keys(PAYMENT_LABELS) as PaymentMethod[]).filter(pm => pm !== 'BAJA');
@@ -93,6 +97,8 @@ export class VentasCartComponent implements OnInit, OnDestroy, OnChanges {
 
   selectPaymentMethod(method: PaymentMethod): void {
     if (this.disabled || this.checkoutForm.value.paymentMethod === method) return;
+    // Pedidos Ya no admite cupones: se quita el canjeado
+    if (method === 'PEDIDOSYA' && this.coupon) this.removeCoupon.emit();
     this.checkoutForm.patchValue({ paymentMethod: method });
     this.onPaymentMethodChange();
   }
@@ -104,7 +110,7 @@ export class VentasCartComponent implements OnInit, OnDestroy, OnChanges {
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['customer'] && !changes['customer'].firstChange && this.isCash) {
+    if ((changes['customer'] || changes['coupon']) && !(changes['customer'] ?? changes['coupon'])!.firstChange && this.isCash) {
       this.syncAmountReceived();
     }
     if (changes['cart'] || changes['subtotal']) {
@@ -148,6 +154,8 @@ export class VentasCartComponent implements OnInit, OnDestroy, OnChanges {
   get totalDiscountAmount(): number {
     const checkout = this.checkoutForm.getRawValue();
     if (checkout.manualTotalEnabled) return 0;
+    // Con cupón solo queda el recargo de tarjeta (no es un descuento)
+    if (this.coupon && checkout.totalDiscountType !== 'PERCENTAGE_EXTRA') return 0;
     const type = checkout.totalDiscountType || undefined;
     const value = checkout.totalDiscountValue > 0 ? checkout.totalDiscountValue : undefined;
     return this.applyDiscount(this.discountBase, type, value);
@@ -164,18 +172,28 @@ export class VentasCartComponent implements OnInit, OnDestroy, OnChanges {
 
   /** 5% sobre el total (con descuentos o recargo) si el cliente asociado hace su primera compra. */
   get welcomeDiscount(): number {
-    if (!this.customer?.firstPurchase) return 0;
+    if (this.coupon || !this.customer?.firstPurchase) return 0;
     return Math.round(this.estimatedTotal * WELCOME_DISCOUNT_PERCENT) / 100;
   }
 
-  /** Total sugerido: el automático menos la bienvenida. */
+  /** Cupón: porcentaje sobre el total (igual que el backend). */
+  get couponDiscount(): number {
+    if (!this.coupon) return 0;
+    return Math.round(this.estimatedTotal * this.coupon.discountPercent) / 100;
+  }
+
+  /** Total sugerido: el automático menos la bienvenida o el cupón. */
   get suggestedTotal(): number {
-    return Math.round((this.estimatedTotal - this.welcomeDiscount) * 100) / 100;
+    return Math.round((this.estimatedTotal - this.welcomeDiscount - this.couponDiscount) * 100) / 100;
   }
 
   /** TOTAL a cobrar: el manual (ya es el total final, bienvenida incluida) o el sugerido. */
   get finalTotal(): number {
     return this.isManualTotal ? this.checkoutForm.getRawValue().manualTotal : this.suggestedTotal;
+  }
+
+  get isPedidosYa(): boolean {
+    return this.checkoutForm.getRawValue().paymentMethod === 'PEDIDOSYA';
   }
 
   get isCash(): boolean {

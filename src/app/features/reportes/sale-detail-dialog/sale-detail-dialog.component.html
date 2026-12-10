@@ -78,6 +78,9 @@
     @if (sale.customerDiscount && sale.customerDiscount > 0) {
       <p class="muted"><span>incluye bienvenida cliente nuevo (5%)</span><span>{{ sale.customerDiscount | currency:'ARS':'symbol-narrow':'1.2-2' }}</span></p>
     }
+    @if (sale.couponCode) {
+      <p class="muted"><span>incluye cupón {{ sale.couponCode }}</span><span>{{ (sale.couponDiscount ?? 0) | currency:'ARS':'symbol-narrow':'1.2-2' }}</span></p>
+    }
     <p class="grand"><span>Total vendido</span><span>{{ sale.total | currency:'ARS':'symbol-narrow':'1.2-2' }}</span></p>
     <p><span>Costo total</span><span>{{ sale.costTotal | currency:'ARS':'symbol-narrow':'1.2-2' }}</span></p>
     <p class="grand text-success"><span>Ganancia</span><span>{{ sale.profit | currency:'ARS':'symbol-narrow':'1.2-2' }}</span></p>

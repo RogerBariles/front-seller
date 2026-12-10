@@ -72,7 +72,7 @@ export class AppShellComponent {
 
   constructor() {
     const url = this.router.url;
-    if (url.startsWith('/app/productos') || url.startsWith('/app/stock')) {
+    if (url.startsWith('/app/productos') || url.startsWith('/app/stock') || url.startsWith('/app/cupones')) {
       this.productosExpanded.set(true);
     }
     if (this.adminGroup()?.children.some(c => url.startsWith(c.path))) {
@@ -144,6 +144,9 @@ export class AppShellComponent {
       { label: 'Precios', path: '/app/productos', icon: 'sell' }
     ];
     children.push({ label: 'Stock', path: '/app/stock', icon: 'inventory' });
+    if (['ADMIN', 'SUPER_ADMIN'].includes(role)) {
+      children.push({ label: 'Cupones', path: '/app/cupones', icon: 'confirmation_number' });
+    }
     return {
       icon: 'inventory_2',
       label: 'Productos',

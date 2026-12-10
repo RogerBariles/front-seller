@@ -12,6 +12,7 @@ import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import {
+  Coupon,
   Customer,
   CartItem,
   CashRegister,
@@ -24,6 +25,7 @@ import {
   Shift
 } from '../../models';
 import { CustomerDialogComponent } from './customer-dialog/customer-dialog.component';
+import { CouponDialogComponent } from './coupon-dialog/coupon-dialog.component';
 import { WriteOffDialogComponent, WriteOffDialogData } from './write-off-dialog/write-off-dialog.component';
 import { SalePrintDialogComponent } from './sale-print-dialog/sale-print-dialog.component';
 import { VentasCartComponent, WELCOME_DISCOUNT_PERCENT } from './ventas-cart/ventas-cart.component';
@@ -59,6 +61,8 @@ export class VentasComponent implements OnInit {
   cart = signal<CartItem[]>([]);
   /** Cliente asociado a la venta en curso (opcional). */
   customer = signal<Customer | null>(null);
+  /** Cupón canjeado en la venta en curso: reemplaza los demás descuentos. */
+  coupon = signal<Coupon | null>(null);
   cashRegister = signal<CashRegister | null>(null);
   activeShift = signal<Shift | null>(null);
   /** ADMIN o SUPER_ADMIN sin turno propio: vendedora del turno abierto donde se registran sus ventas. */
@@ -189,7 +193,38 @@ export class VentasComponent implements OnInit {
     this.cart.set(this.cart().map(i => i.product.id === productId ? { ...i, quantity } : i));
   }
 
+  openCouponDialog(): void {
+    this.dialog.open(CouponDialogComponent, {
+      width: '440px',
+      maxWidth: '95vw',
+      panelClass: 'responsive-dialog'
+    }).afterClosed().subscribe((coupon: Coupon | undefined) => {
+      if (coupon) this.applyCoupon(coupon);
+    });
+  }
+
+  /** El cupón no se acumula: quita descuentos por ítem, descuento general y total manual (el recargo de tarjeta queda). */
+  private applyCoupon(coupon: Coupon): void {
+    const checkout = this.checkoutForm.getRawValue();
+    const hadDiscounts = this.cart().some(item => !!item.discountType)
+      || checkout.manualTotalEnabled
+      || (!!checkout.totalDiscountType && checkout.totalDiscountType !== 'PERCENTAGE_EXTRA')
+      || !!this.customer()?.firstPurchase;
+    this.cart.update(items => items.map(item => ({ ...item, discountType: undefined, discountValue: undefined })));
+    const keepSurcharge = checkout.totalDiscountType === 'PERCENTAGE_EXTRA';
+    this.checkoutForm.patchValue({
+      manualTotalEnabled: false,
+      manualTotal: 0,
+      ...(keepSurcharge ? {} : { totalDiscountType: '', totalDiscountValue: 0 })
+    });
+    this.coupon.set(coupon);
+    this.snack.open(
+      `Cupón ${coupon.code} aplicado (${coupon.discountPercent}%)` + (hadDiscounts ? '. Se quitaron los otros descuentos.' : ''),
+      'Cerrar', { duration: 4000 });
+  }
+
   updateItemDiscount(productId: string, discountType?: DiscountType | '', discountValue?: number): void {
+    if (this.coupon()) return;
     this.cart.set(this.cart().map(i => {
       if (i.product.id !== productId) return i;
       const next = { ...i };
@@ -260,6 +295,7 @@ export class VentasComponent implements OnInit {
   clearCart(): void {
     this.cart.set([]);
     this.customer.set(null);
+    this.coupon.set(null);
     this.checkoutForm.reset({
       paymentMethod: 'EFECTIVO',
       installments: 1,
@@ -317,12 +353,14 @@ export class VentasComponent implements OnInit {
 
     // El total manual ya es el TOTAL a cobrar (bienvenida incluida); si no, automático menos bienvenida.
     const estimated = this.computeEstimatedTotal();
-    const welcome = this.customer()?.firstPurchase
+    const coupon = this.coupon();
+    const welcome = !coupon && this.customer()?.firstPurchase
       ? Math.round(estimated * WELCOME_DISCOUNT_PERCENT) / 100
       : 0;
-    const requiredTotal = checkout.manualTotalEnabled && checkout.manualTotal > 0
+    const couponDiscount = coupon ? Math.round(estimated * coupon.discountPercent) / 100 : 0;
+    const requiredTotal = !coupon && checkout.manualTotalEnabled && checkout.manualTotal > 0
       ? checkout.manualTotal
-      : Math.round((estimated - welcome) * 100) / 100;
+      : Math.round((estimated - welcome - couponDiscount) * 100) / 100;
 
     if (checkout.paymentMethod === 'EFECTIVO') {
       if (!checkout.amountReceived || checkout.amountReceived < requiredTotal) {
@@ -349,7 +387,8 @@ export class VentasComponent implements OnInit {
       ...(checkout.paymentMethod === 'TARJETA' ? { installments: checkout.installments } : {}),
       ...totalDiscount,
       ...(useManualTotal ? { manualTotal: checkout.manualTotal } : {}),
-      ...(this.customer() ? { customerId: this.customer()!.id } : {})
+      ...(this.customer() ? { customerId: this.customer()!.id } : {}),
+      ...(this.coupon() ? { couponCode: this.coupon()!.code } : {})
     };
 
     if (allowsPartialCash) {

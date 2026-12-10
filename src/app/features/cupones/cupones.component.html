@@ -1,0 +1,129 @@
+<div class="page">
+  <div class="page-header">
+    <div>
+      <h1>Cupones</h1>
+      <p class="page-subtitle">Creá y editá cupones de descuento. Se canjean en Ventas y valen en todas las sucursales.</p>
+    </div>
+  </div>
+
+  <div class="crud-layout">
+    <section class="surface form-card" #formCard>
+      <h2 class="section-title">
+        <mat-icon>{{ editing ? 'edit' : 'add' }}</mat-icon>
+        {{ editing ? 'Editar cupón' : 'Nuevo cupón' }}
+      </h2>
+      <form [formGroup]="form" (ngSubmit)="save()" class="stack-form">
+        <mat-form-field appearance="outline">
+          <mat-label>Código</mat-label>
+          <input matInput formControlName="code" maxlength="30" autocomplete="off" class="code-input" placeholder="VERANO10" />
+          <mat-hint>Letras, números, guion o guion bajo (3 a 30).</mat-hint>
+          @if (form.controls.code.touched && form.controls.code.invalid) {
+            <mat-error>Código inválido</mat-error>
+          }
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Porcentaje de descuento</mat-label>
+          <input matInput type="number" inputmode="decimal" formControlName="discountPercent" min="0.01" max="99.99" step="0.5" />
+          <span matTextSuffix>%</span>
+          @if (form.controls.discountPercent.touched && form.controls.discountPercent.invalid) {
+            <mat-error>Entre 0,01% y 99,99%</mat-error>
+          }
+        </mat-form-field>
+
+        <div class="date-row">
+          <mat-form-field appearance="outline">
+            <mat-label>Fecha inicial</mat-label>
+            <input matInput type="date" formControlName="startDate" />
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Fecha final</mat-label>
+            <input matInput type="date" formControlName="endDate" />
+          </mat-form-field>
+        </div>
+        @if (form.hasError('dateRange')) {
+          <p class="form-error"><mat-icon>error_outline</mat-icon> La fecha final no puede ser anterior a la inicial.</p>
+        }
+
+        <mat-form-field appearance="outline">
+          <mat-label>Límite de uso</mat-label>
+          <input matInput type="number" inputmode="numeric" formControlName="usageLimit" [min]="minUsageLimit" step="1" />
+          <span matTextSuffix>usos</span>
+          @if (editing) {
+            <mat-hint>Ya se usó {{ editing.usedCount }} {{ editing.usedCount === 1 ? 'vez' : 'veces' }}.</mat-hint>
+          }
+          @if (form.controls.usageLimit.touched && form.controls.usageLimit.invalid) {
+            <mat-error>Debe ser al menos 1</mat-error>
+          }
+        </mat-form-field>
+
+        <mat-slide-toggle formControlName="active">Cupón activo</mat-slide-toggle>
+
+        <div class="form-actions">
+          @if (editing) {
+            <button mat-button type="button" (click)="resetForm()">Cancelar</button>
+          }
+          <button mat-flat-button color="primary" [disabled]="loading">
+            <mat-icon>save</mat-icon> Guardar
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <section class="surface">
+      <h2 class="section-title"><mat-icon>confirmation_number</mat-icon> Cupones
+        <span class="section-count">{{ coupons.length }}</span>
+      </h2>
+      @if (coupons.length === 0) {
+        <div class="empty-state">
+          <mat-icon>confirmation_number</mat-icon>
+          <strong>Todavía no hay cupones</strong>
+          <span>Creá el primero con el formulario.</span>
+        </div>
+      } @else {
+        <div class="table-scroll compact">
+          <table mat-table [dataSource]="coupons" class="full-width">
+            <ng-container matColumnDef="code">
+              <th mat-header-cell *matHeaderCellDef>Código</th>
+              <td mat-cell *matCellDef="let c" class="cell-strong code-cell">{{ c.code }}</td>
+            </ng-container>
+            <ng-container matColumnDef="discount">
+              <th mat-header-cell *matHeaderCellDef>Desc.</th>
+              <td mat-cell *matCellDef="let c">{{ c.discountPercent | number:'1.0-2' }}%</td>
+            </ng-container>
+            <ng-container matColumnDef="validity">
+              <th mat-header-cell *matHeaderCellDef>Vigencia</th>
+              <td mat-cell *matCellDef="let c" class="nowrap">
+                {{ c.startDate | date:'dd/MM/yy' }} – {{ c.endDate | date:'dd/MM/yy' }}
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="usage">
+              <th mat-header-cell *matHeaderCellDef>Usos</th>
+              <td mat-cell *matCellDef="let c" class="nowrap">{{ c.usedCount }} / {{ c.usageLimit }}</td>
+            </ng-container>
+            <ng-container matColumnDef="status">
+              <th mat-header-cell *matHeaderCellDef>Estado</th>
+              <td mat-cell *matCellDef="let c">
+                <span class="badge dot"
+                  [class.success]="c.status === 'VIGENTE'"
+                  [class.info]="c.status === 'PROGRAMADO'"
+                  [class.warning]="c.status === 'AGOTADO'"
+                  [class.danger]="c.status === 'VENCIDO'">{{ statusLabel(c) }}</span>
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="actions">
+              <th mat-header-cell *matHeaderCellDef class="cell-actions"></th>
+              <td mat-cell *matCellDef="let c" class="cell-actions">
+                <button mat-icon-button aria-label="Editar" (click)="edit(c); formCard.scrollIntoView({ behavior: 'smooth', block: 'start' })">
+                  <mat-icon>edit</mat-icon>
+                </button>
+              </td>
+            </ng-container>
+            <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+            <tr mat-row *matRowDef="let row; columns: displayedColumns" [class.row-editing]="row.id === editing?.id"></tr>
+          </table>
+        </div>
+      }
+    </section>
+  </div>
+</div>

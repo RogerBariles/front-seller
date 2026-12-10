@@ -275,6 +275,29 @@ export interface CustomerRequest {
   email?: string;
 }
 
+export type CouponStatus = 'VIGENTE' | 'PROGRAMADO' | 'VENCIDO' | 'AGOTADO' | 'INACTIVO';
+
+export interface Coupon {
+  id: string;
+  code: string;
+  startDate: string;
+  endDate: string;
+  usageLimit: number;
+  usedCount: number;
+  discountPercent: number;
+  active: boolean;
+  status: CouponStatus;
+}
+
+export interface CouponRequest {
+  code: string;
+  startDate: string;
+  endDate: string;
+  usageLimit: number;
+  discountPercent: number;
+  active: boolean;
+}
+
 export interface WriteOffRequest {
   items: { productId: string; quantity: number }[];
   detail: string;
@@ -282,6 +305,8 @@ export interface WriteOffRequest {
 
 export interface CreateSaleRequest {
   customerId?: string;
+  /** Cupón a canjear: reemplaza los demás descuentos. */
+  couponCode?: string;
   items: SaleItemRequest[];
   paymentMethod: PaymentMethod;
   installments?: number;
@@ -316,6 +341,8 @@ export interface Sale {
   customer?: Customer | null;
   /** 5% de bienvenida (ya incluido en discountTotal). */
   customerDiscount?: number;
+  couponCode?: string | null;
+  couponDiscount?: number;
   items: SaleItem[];
 }
 

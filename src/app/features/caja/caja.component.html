@@ -116,7 +116,6 @@
                   <span matTextPrefix>$&nbsp;</span>
                   <input matInput type="number" inputmode="decimal" formControlName="closingCash" />
                   <mat-hint>
-                    Contá lo que queda después de retirar. La próxima caja abre con este monto.
                     @if (closingDifference !== null && closingDifference < 0) {
                       <br>Se retira de la caja: <strong>{{ -closingDifference | currency:'ARS':'symbol-narrow':'1.2-2' }}</strong>
                     } @else if (closingDifference !== null && closingDifference > 0) {

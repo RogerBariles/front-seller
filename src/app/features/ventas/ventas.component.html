@@ -55,6 +55,9 @@
       [customer]="customer()"
       (associateCustomer)="openCustomerDialog()"
       (removeCustomer)="customer.set(null)"
+      [coupon]="coupon()"
+      (redeemCoupon)="openCouponDialog()"
+      (removeCoupon)="coupon.set(null)"
       (confirmSale)="submitSale()"
       (writeOff)="openWriteOffDialog()" />
   </div>

@@ -47,6 +47,7 @@
               </button>
             </div>
 
+            @if (!coupon) {
             <button type="button" class="discount-toggle" [class.active]="item.discountType || isDiscountOpen(item.product.id)"
               [disabled]="disabled" (click)="toggleDiscount(item.product.id)">
               <mat-icon>local_offer</mat-icon>
@@ -56,6 +57,7 @@
                 Descuento
               }
             </button>
+            }
 
             <span class="spacer"></span>
 
@@ -65,7 +67,7 @@
             </button>
           </div>
 
-          @if (item.discountType || isDiscountOpen(item.product.id)) {
+          @if (!coupon && (item.discountType || isDiscountOpen(item.product.id))) {
             <div class="ci-discount">
               <mat-form-field appearance="outline" subscriptSizing="dynamic">
                 <mat-label>Tipo</mat-label>
@@ -97,7 +99,7 @@
             <span class="customer-text">
               <strong>{{ customer.fullName }}</strong>
               <span class="muted">DNI {{ customer.dni }}
-                @if (customer.firstPurchase) { · <span class="welcome-tag">{{ welcomePercent }}% bienvenida</span> }
+                @if (customer.firstPurchase && !coupon) { · <span class="welcome-tag">{{ welcomePercent }}% bienvenida</span> }
               </span>
             </span>
             <button mat-icon-button type="button" aria-label="Quitar cliente" (click)="removeCustomer.emit()" [disabled]="disabled">
@@ -107,6 +109,27 @@
         } @else {
           <button mat-stroked-button type="button" class="associate-btn" (click)="associateCustomer.emit()" [disabled]="disabled">
             <mat-icon>person_add</mat-icon> Asociar cliente
+          </button>
+        }
+      </div>
+      <div class="block coupon-block">
+        <span class="block-label">Cupón</span>
+        @if (coupon) {
+          <div class="customer-chip coupon-chip">
+            <mat-icon>confirmation_number</mat-icon>
+            <span class="customer-text">
+              <strong>{{ coupon.code }}</strong>
+              <span class="muted">{{ coupon.discountPercent }}% sobre el total · sin otros descuentos</span>
+            </span>
+            <button mat-icon-button type="button" aria-label="Quitar cupón" (click)="removeCoupon.emit()" [disabled]="disabled">
+              <mat-icon>close</mat-icon>
+            </button>
+          </div>
+        } @else if (isPedidosYa) {
+          <span class="muted coupon-na">Pedidos Ya no admite cupones.</span>
+        } @else {
+          <button mat-stroked-button type="button" class="associate-btn coupon-btn" (click)="redeemCoupon.emit()" [disabled]="disabled">
+            <mat-icon>redeem</mat-icon> Canjear cupón
           </button>
         }
       </div>
@@ -140,7 +163,8 @@
           </mat-form-field>
         }
 
-        @if (isAvailableTypeByPaymentMethod('DISCOUNT') && !checkoutForm.value.manualTotalEnabled) {
+        @if (isAvailableTypeByPaymentMethod('DISCOUNT') && !checkoutForm.value.manualTotalEnabled
+          && (!coupon || checkoutForm.value.paymentMethod === 'TARJETA')) {
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>Desc. / Recargo</mat-label>
             <mat-select formControlName="totalDiscountType">
@@ -161,7 +185,7 @@
         }
       </div>
 
-      @if (isAvailableTypeByPaymentMethod('MANUAL_TOTAL')) {
+      @if (isAvailableTypeByPaymentMethod('MANUAL_TOTAL') && !coupon) {
         <mat-slide-toggle
           formControlName="manualTotalEnabled"
           [disabled]="disabled"
@@ -182,6 +206,9 @@
         }
         @if (welcomeDiscount > 0) {
           <div class="kv"><span>Bienvenida cliente nuevo ({{ welcomePercent }}%)</span><span class="text-danger">−{{ welcomeDiscount | currency:'ARS':'symbol-narrow':'1.2-2' }}</span></div>
+        }
+        @if (couponDiscount > 0) {
+          <div class="kv"><span>Cupón {{ coupon?.code }} ({{ coupon?.discountPercent }}%)</span><span class="text-danger">−{{ couponDiscount | currency:'ARS':'symbol-narrow':'1.2-2' }}</span></div>
         }
         @if (!checkoutForm.value.manualTotalEnabled) {
           <div class="kv total"><span>Total</span><span>{{ finalTotal | currency:'ARS':'symbol-narrow':'1.2-2' }}</span></div>

@@ -19,6 +19,8 @@ import {
   CreateExpenseRequest,
   CreateSaleRequest,
   WriteOffRequest,
+  Coupon,
+  CouponRequest,
   ExpensePaymentSource,
   ExpenseResponse,
   Payable,
@@ -193,6 +195,23 @@ export class ApiService {
 
   createSale(body: CreateSaleRequest): Observable<Sale> {
     return this.http.post<Sale>(`${this.baseUrl}/sales`, body);
+  }
+
+  getCoupons(): Observable<Coupon[]> {
+    return this.http.get<Coupon[]>(`${this.baseUrl}/coupons`);
+  }
+
+  createCoupon(body: CouponRequest): Observable<Coupon> {
+    return this.http.post<Coupon>(`${this.baseUrl}/coupons`, body);
+  }
+
+  updateCoupon(id: string, body: CouponRequest): Observable<Coupon> {
+    return this.http.put<Coupon>(`${this.baseUrl}/coupons/${id}`, body);
+  }
+
+  /** Verifica que el cupón se pueda canjear hoy. */
+  validateCoupon(code: string): Observable<Coupon> {
+    return this.http.get<Coupon>(`${this.baseUrl}/coupons/validate`, { params: { code } });
   }
 
   /** Dar de baja productos (se tiran): venta negativa a precio de costo. */

@@ -300,3 +300,6 @@
   color: var(--danger-text) !important;
   border-color: var(--danger-border) !important;
 }
+
+.coupon-chip > .mat-icon { color: var(--success-text); }
+.coupon-na { font-size: 13px; }
