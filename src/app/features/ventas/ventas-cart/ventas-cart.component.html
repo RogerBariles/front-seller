@@ -47,7 +47,7 @@
               </button>
             </div>
 
-            @if (!coupon) {
+            @if (!exclusiveDiscount) {
             <button type="button" class="discount-toggle" [class.active]="item.discountType || isDiscountOpen(item.product.id)"
               [disabled]="disabled" (click)="toggleDiscount(item.product.id)">
               <mat-icon>local_offer</mat-icon>
@@ -67,7 +67,7 @@
             </button>
           </div>
 
-          @if (!coupon && (item.discountType || isDiscountOpen(item.product.id))) {
+          @if (!exclusiveDiscount && (item.discountType || isDiscountOpen(item.product.id))) {
             <div class="ci-discount">
               <mat-form-field appearance="outline" subscriptSizing="dynamic">
                 <mat-label>Tipo</mat-label>
@@ -101,6 +101,9 @@
               <span class="muted">DNI {{ customer.dni }}
                 @if (customer.firstPurchase && !coupon) { · <span class="welcome-tag">{{ welcomePercent }}% bienvenida</span> }
               </span>
+              @if (raffleTag) {
+                <span class="welcome-tag">Sorteo: {{ raffleTag }}</span>
+              }
             </span>
             <button mat-icon-button type="button" aria-label="Quitar cliente" (click)="removeCustomer.emit()" [disabled]="disabled">
               <mat-icon>close</mat-icon>
@@ -164,7 +167,7 @@
         }
 
         @if (isAvailableTypeByPaymentMethod('DISCOUNT') && !checkoutForm.value.manualTotalEnabled
-          && (!coupon || checkoutForm.value.paymentMethod === 'TARJETA')) {
+          && (!exclusiveDiscount || checkoutForm.value.paymentMethod === 'TARJETA')) {
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>Desc. / Recargo</mat-label>
             <mat-select formControlName="totalDiscountType">
@@ -185,7 +188,7 @@
         }
       </div>
 
-      @if (isAvailableTypeByPaymentMethod('MANUAL_TOTAL') && !coupon) {
+      @if (isAvailableTypeByPaymentMethod('MANUAL_TOTAL') && !exclusiveDiscount) {
         <mat-slide-toggle
           formControlName="manualTotalEnabled"
           [disabled]="disabled"
@@ -206,6 +209,9 @@
         }
         @if (welcomeDiscount > 0) {
           <div class="kv"><span>Bienvenida cliente nuevo ({{ welcomePercent }}%)</span><span class="text-danger">−{{ welcomeDiscount | currency:'ARS':'symbol-narrow':'1.2-2' }}</span></div>
+        }
+        @if (raffleDiscount > 0) {
+          <div class="kv"><span>Sorteo ({{ activeRaffle?.discountPercent }}%)</span><span class="text-danger">−{{ raffleDiscount | currency:'ARS':'symbol-narrow':'1.2-2' }}</span></div>
         }
         @if (couponDiscount > 0) {
           <div class="kv"><span>Cupón {{ coupon?.code }} ({{ coupon?.discountPercent }}%)</span><span class="text-danger">−{{ couponDiscount | currency:'ARS':'symbol-narrow':'1.2-2' }}</span></div>

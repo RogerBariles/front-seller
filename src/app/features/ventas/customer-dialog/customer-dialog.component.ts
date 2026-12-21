@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { Component, OnDestroy, inject, signal } from '@angular/core';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
@@ -7,7 +7,8 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { ApiService } from '../../../core/services/api.service';
-import { Customer } from '../../../models';
+import { ACCUMULABLE_RAFFLE_PRIZES, Customer, CustomerDialogResult, RaffleResult } from '../../../models';
+import { RuletaComponent, SPIN_MS } from './ruleta/ruleta.component';
 
 /** Al menos uno de WhatsApp o mail. */
 function contactRequired(group: AbstractControl): ValidationErrors | null {
@@ -18,15 +19,38 @@ function contactRequired(group: AbstractControl): ValidationErrors | null {
 
 /**
  * Busca un cliente por DNI (mínimo 8 dígitos). Si no existe, permite darlo de alta.
- * Se cierra devolviendo el Customer a asociar a la venta, o undefined si se cancela.
+ * Al asociarlo corre el sorteo (ruleta) y se cierra devolviendo el cliente con su resultado,
+ * o undefined si se cancela.
  */
 @Component({
   selector: 'app-customer-dialog',
   standalone: true,
-  imports: [ReactiveFormsModule, DatePipe, MatDialogModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatIconModule],
+  imports: [ReactiveFormsModule, DatePipe, MatDialogModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatIconModule, RuletaComponent],
   template: `
-    <h2 mat-dialog-title>Asociar cliente</h2>
+    <h2 mat-dialog-title>{{ stage() === 'search' ? 'Asociar cliente' : 'Sorteo' }}</h2>
     <mat-dialog-content>
+      @if (stage() === 'raffle') {
+        <div class="raffle-stage">
+          <p class="muted raffle-customer">{{ associated()?.fullName }}</p>
+          <app-ruleta [result]="raffle()" />
+          @if (rollError()) {
+            <div class="alert danger"><mat-icon>error_outline</mat-icon><span class="alert-body">{{ rollError() }}</span></div>
+          } @else if (revealed()) {
+            @if (raffle(); as r) {
+              <div class="raffle-result" [class.win]="isWin(r)">
+                <strong>{{ r.label }}</strong>
+                @if (r.discountPercent) {
+                  <span class="muted">{{ accumulable(r) ? 'Se suma a los demás descuentos.' : 'No se acumula con otros descuentos.' }}</span>
+                } @else if (isPhysicalPrize(r)) {
+                  <span class="muted">Entregáselo al cliente.</span>
+                }
+              </div>
+            }
+          } @else {
+            <p class="muted raffle-wait">Sorteando...</p>
+          }
+        </div>
+      } @else {
       <form class="search-row" (submit)="$event.preventDefault(); search()">
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>DNI</mat-label>
@@ -90,18 +114,32 @@ function contactRequired(group: AbstractControl): ValidationErrors | null {
           }
         </form>
       }
+      }
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button mat-button mat-dialog-close>Cancelar</button>
-      @if (found()) {
-        <button mat-flat-button color="primary" (click)="associate(found()!)">
-          <mat-icon>link</mat-icon> Asociar a la venta
-        </button>
-      }
-      @if (notFound()) {
-        <button mat-flat-button color="primary" [disabled]="saving()" (click)="save()">
-          <mat-icon>save</mat-icon> Guardar y asociar
-        </button>
+      @if (stage() === 'raffle') {
+        @if (rollError()) {
+          <button mat-button (click)="finish()">Continuar sin sorteo</button>
+          <button mat-flat-button color="primary" (click)="roll()">
+            <mat-icon>refresh</mat-icon> Reintentar
+          </button>
+        } @else {
+          <button mat-flat-button color="primary" [disabled]="!revealed()" (click)="finish()">
+            <mat-icon>check</mat-icon> Continuar
+          </button>
+        }
+      } @else {
+        @if (found()) {
+          <button mat-flat-button color="primary" (click)="associate(found()!)">
+            <mat-icon>link</mat-icon> Asociar a la venta
+          </button>
+        }
+        @if (notFound()) {
+          <button mat-flat-button color="primary" [disabled]="saving()" (click)="save()">
+            <mat-icon>save</mat-icon> Guardar y asociar
+          </button>
+        }
       }
     </mat-dialog-actions>
   `,
@@ -119,16 +157,29 @@ function contactRequired(group: AbstractControl): ValidationErrors | null {
     .contact-error { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--danger-text); font-size: 13px; }
     .contact-error mat-icon { font-size: 18px; width: 18px; height: 18px; }
     .alert { margin-bottom: 8px; }
+    .raffle-stage { text-align: center; }
+    .raffle-customer { margin: 0 0 4px; }
+    .raffle-result { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; font-size: 18px; }
+    .raffle-result.win strong { color: var(--success-text, inherit); }
+    .raffle-wait { margin-top: 12px; }
     @media (max-width: 599px) {
       .new-customer { grid-template-columns: 1fr; }
       .span-2 { grid-column: auto; }
     }
   `]
 })
-export class CustomerDialogComponent {
+export class CustomerDialogComponent implements OnDestroy {
   private api = inject(ApiService);
   private fb = inject(FormBuilder);
-  private ref = inject(MatDialogRef<CustomerDialogComponent, Customer>);
+  private ref = inject(MatDialogRef<CustomerDialogComponent, CustomerDialogResult>);
+  private revealTimer?: ReturnType<typeof setTimeout>;
+
+  readonly stage = signal<'search' | 'raffle'>('search');
+  readonly associated = signal<Customer | null>(null);
+  readonly raffle = signal<RaffleResult | null>(null);
+  readonly rollError = signal('');
+  /** true cuando la ruleta terminó de girar y se puede mostrar el premio. */
+  readonly revealed = signal(false);
 
   readonly today = new Date().toISOString().slice(0, 10);
   readonly dniSearch = this.fb.nonNullable.control('');
@@ -208,8 +259,49 @@ export class CustomerDialogComponent {
     });
   }
 
+  /** Pasa a la etapa del sorteo: el cliente se devuelve recién al continuar. */
   associate(customer: Customer): void {
-    this.ref.close(customer);
+    this.associated.set(customer);
+    this.stage.set('raffle');
+    this.roll();
+  }
+
+  roll(): void {
+    const customer = this.associated();
+    if (!customer) return;
+    clearTimeout(this.revealTimer);
+    this.rollError.set('');
+    this.raffle.set(null);
+    this.revealed.set(false);
+    this.api.rollRaffle(customer.id).subscribe({
+      next: (result) => {
+        this.raffle.set(result);
+        this.revealTimer = setTimeout(() => this.revealed.set(true), SPIN_MS + 200);
+      },
+      error: (err) => this.rollError.set(err.error?.message || 'No se pudo hacer el sorteo')
+    });
+  }
+
+  finish(): void {
+    const customer = this.associated();
+    if (!customer) return;
+    this.ref.close({ customer, raffleResult: this.raffle() ?? { type: 'NO_PRIZE', label: '' } });
+  }
+
+  accumulable(result: RaffleResult): boolean {
+    return ACCUMULABLE_RAFFLE_PRIZES.includes(result.type);
+  }
+
+  isPhysicalPrize(result: RaffleResult): boolean {
+    return ['ALFAJOR', 'CANDLE', 'SPARKLER', 'TOPPERS'].includes(result.type);
+  }
+
+  isWin(result: RaffleResult): boolean {
+    return result.type !== 'NO_PRIZE';
+  }
+
+  ngOnDestroy(): void {
+    clearTimeout(this.revealTimer);
   }
 
   private digits(value: string): string {

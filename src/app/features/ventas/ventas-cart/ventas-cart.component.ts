@@ -6,7 +6,9 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
-import { CartItem, Coupon, DiscountType, PAYMENT_LABELS, PaymentMethod, Customer } from '../../../models';
+import {
+  CartItem, Coupon, Customer, DiscountType, PAYMENT_LABELS, PaymentMethod, RaffleResult, activeRafflePrize, isExclusiveRaffle
+} from '../../../models';
 import { MatIconModule } from '@angular/material/icon';
 
 import { Subscription } from 'rxjs';
@@ -42,6 +44,8 @@ export class VentasCartComponent implements OnInit, OnDestroy, OnChanges {
   @Input() customer: Customer | null = null;
   /** Cupón canjeado (opcional): reemplaza los demás descuentos. */
   @Input() coupon: Coupon | null = null;
+  /** Resultado del sorteo del cliente asociado (el descuento solo aplica sin cupón, bienvenida ni Pedidos Ya). */
+  @Input() raffleResult: RaffleResult | null = null;
 
   @Output() removeItem = new EventEmitter<string>();
   @Output() quantityChange = new EventEmitter<{ productId: string; quantity: number }>();
@@ -110,7 +114,8 @@ export class VentasCartComponent implements OnInit, OnDestroy, OnChanges {
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if ((changes['customer'] || changes['coupon']) && !(changes['customer'] ?? changes['coupon'])!.firstChange && this.isCash) {
+    const discountSource = changes['customer'] ?? changes['coupon'] ?? changes['raffleResult'];
+    if (discountSource && !discountSource.firstChange && this.isCash) {
       this.syncAmountReceived();
     }
     if (changes['cart'] || changes['subtotal']) {
@@ -154,8 +159,8 @@ export class VentasCartComponent implements OnInit, OnDestroy, OnChanges {
   get totalDiscountAmount(): number {
     const checkout = this.checkoutForm.getRawValue();
     if (checkout.manualTotalEnabled) return 0;
-    // Con cupón solo queda el recargo de tarjeta (no es un descuento)
-    if (this.coupon && checkout.totalDiscountType !== 'PERCENTAGE_EXTRA') return 0;
+    // Con cupón o premio no acumulable solo queda el recargo de tarjeta (no es un descuento)
+    if (this.exclusiveDiscount && checkout.totalDiscountType !== 'PERCENTAGE_EXTRA') return 0;
     const type = checkout.totalDiscountType || undefined;
     const value = checkout.totalDiscountValue > 0 ? checkout.totalDiscountValue : undefined;
     return this.applyDiscount(this.discountBase, type, value);
@@ -182,9 +187,33 @@ export class VentasCartComponent implements OnInit, OnDestroy, OnChanges {
     return Math.round(this.estimatedTotal * this.coupon.discountPercent) / 100;
   }
 
-  /** Total sugerido: el automático menos la bienvenida o el cupón. */
+  /** Premio del sorteo con descuento que se aplica (null si hay cupón, bienvenida o Pedidos Ya). */
+  get activeRaffle(): RaffleResult | null {
+    return activeRafflePrize(this.raffleResult, !!this.coupon || !!this.customer?.firstPurchase || this.isPedidosYa);
+  }
+
+  /** Cupón o premio no acumulable: reemplazan los demás descuentos. */
+  get exclusiveDiscount(): boolean {
+    return !!this.coupon || isExclusiveRaffle(this.activeRaffle);
+  }
+
+  /** Porcentaje del premio del sorteo sobre el total (igual que el backend). */
+  get raffleDiscount(): number {
+    const raffle = this.activeRaffle;
+    return raffle ? Math.round(this.estimatedTotal * raffle.discountPercent!) / 100 : 0;
+  }
+
+  /** Texto del premio ganado para mostrar junto al cliente (null si no hay nada que mostrar). */
+  get raffleTag(): string | null {
+    const result = this.raffleResult;
+    if (!result || result.type === 'NO_PRIZE' || result.type === 'WELCOME') return null;
+    if (result.discountPercent && !this.activeRaffle) return null;
+    return result.label;
+  }
+
+  /** Total sugerido: el automático menos la bienvenida, el cupón o el premio del sorteo. */
   get suggestedTotal(): number {
-    return Math.round((this.estimatedTotal - this.welcomeDiscount - this.couponDiscount) * 100) / 100;
+    return Math.round((this.estimatedTotal - this.welcomeDiscount - this.couponDiscount - this.raffleDiscount) * 100) / 100;
   }
 
   /** TOTAL a cobrar: el manual (ya es el total final, bienvenida incluida) o el sugerido. */
