@@ -14,6 +14,7 @@ import {
   Customer,
   CustomerListItem,
   CustomerRequest,
+  RaffleResult,
   OpeningCash,
   ContabilidadSummary,
   CreateExpenseRequest,
@@ -228,6 +229,11 @@ export class ApiService {
 
   getCustomers(): Observable<CustomerListItem[]> {
     return this.http.get<CustomerListItem[]>(`${this.baseUrl}/customers`);
+  }
+
+  /** Sorteo al asociar el cliente a una venta: no guarda nada, el resultado viaja con la venta. */
+  rollRaffle(customerId: string): Observable<RaffleResult> {
+    return this.http.get<RaffleResult>(`${this.baseUrl}/customers/${customerId}/raffle`);
   }
 
   createCustomer(body: CustomerRequest): Observable<Customer> {

@@ -255,6 +255,41 @@ export interface Customer {
   firstPurchase?: boolean;
 }
 
+/** Resultado del sorteo al asociar un cliente (lo decide el backend). */
+export type RafflePrizeType =
+  | 'WELCOME' | 'BIRTHDAY'
+  | 'DISCOUNT_3' | 'DISCOUNT_4' | 'DISCOUNT_10' | 'DISCOUNT_15' | 'DISCOUNT_20' | 'DISCOUNT_25'
+  | 'ALFAJOR' | 'CANDLE' | 'SPARKLER' | 'TOPPERS' | 'NO_PRIZE';
+
+export interface RaffleResult {
+  type: RafflePrizeType;
+  label: string;
+  /** Solo en premios con descuento. */
+  discountPercent?: number | null;
+}
+
+/** Estos descuentos se suman a los demás; el resto de los premios con plata los reemplaza (como el cupón). */
+export const ACCUMULABLE_RAFFLE_PRIZES: RafflePrizeType[] = ['WELCOME', 'DISCOUNT_3', 'DISCOUNT_4'];
+
+/** Lo que devuelve el diálogo de asociar cliente. */
+export interface CustomerDialogResult {
+  customer: Customer;
+  raffleResult: RaffleResult;
+}
+
+/**
+ * Premio del sorteo con descuento que realmente se aplica. La bienvenida tiene su propio circuito y el
+ * sorteo no corre con cupón ni con Pedidos Ya.
+ */
+export function activeRafflePrize(result: RaffleResult | null | undefined, blocked: boolean): RaffleResult | null {
+  if (!result || blocked || !result.discountPercent || result.type === 'WELCOME') return null;
+  return result;
+}
+
+export function isExclusiveRaffle(result: RaffleResult | null | undefined): boolean {
+  return !!result && !ACCUMULABLE_RAFFLE_PRIZES.includes(result.type);
+}
+
 export interface CustomerListItem {
   id: string;
   fullName: string;
@@ -307,6 +342,8 @@ export interface CreateSaleRequest {
   customerId?: string;
   /** Cupón a canjear: reemplaza los demás descuentos. */
   couponCode?: string;
+  /** Premio con descuento ganado en el sorteo al asociar el cliente. */
+  rafflePrize?: RafflePrizeType;
   items: SaleItemRequest[];
   paymentMethod: PaymentMethod;
   installments?: number;
@@ -343,6 +380,9 @@ export interface Sale {
   customerDiscount?: number;
   couponCode?: string | null;
   couponDiscount?: number;
+  /** Premio con descuento del sorteo o cumpleaños (ya incluido en discountTotal). */
+  rafflePrize?: RafflePrizeType | null;
+  raffleDiscount?: number;
   items: SaleItem[];
 }
 

@@ -14,6 +14,10 @@ import { AuthService } from '../../core/services/auth.service';
 import {
   Coupon,
   Customer,
+  CustomerDialogResult,
+  RaffleResult,
+  activeRafflePrize,
+  isExclusiveRaffle,
   CartItem,
   CashRegister,
   CreateSaleRequest,
@@ -61,6 +65,8 @@ export class VentasComponent implements OnInit {
   cart = signal<CartItem[]>([]);
   /** Cliente asociado a la venta en curso (opcional). */
   customer = signal<Customer | null>(null);
+  /** Resultado del sorteo al asociar el cliente (el premio con descuento solo aplica sin cupón ni Pedidos Ya). */
+  raffleResult = signal<RaffleResult | null>(null);
   /** Cupón canjeado en la venta en curso: reemplaza los demás descuentos. */
   coupon = signal<Coupon | null>(null);
   cashRegister = signal<CashRegister | null>(null);
@@ -127,6 +133,13 @@ export class VentasComponent implements OnInit {
   cartQuantities = computed(() =>
     Object.fromEntries(this.cart().map(item => [item.product.id, item.quantity])) as Record<string, number>
   );
+
+  /** Premio del sorteo con descuento que realmente se aplica a la venta en curso. */
+  get activeRaffle(): RaffleResult | null {
+    return activeRafflePrize(
+      this.raffleResult(),
+      !!this.coupon() || !!this.customer()?.firstPurchase || this.checkoutForm.getRawValue().paymentMethod === 'PEDIDOSYA');
+  }
 
   ngOnInit(): void {
     this.checkSalesReadiness();
@@ -203,13 +216,12 @@ export class VentasComponent implements OnInit {
     });
   }
 
-  /** El cupón no se acumula: quita descuentos por ítem, descuento general y total manual (el recargo de tarjeta queda). */
-  private applyCoupon(coupon: Coupon): void {
+  /** Quita descuentos por ítem, descuento general y total manual (el recargo de tarjeta queda). Devuelve si había alguno. */
+  private clearManualDiscounts(): boolean {
     const checkout = this.checkoutForm.getRawValue();
     const hadDiscounts = this.cart().some(item => !!item.discountType)
       || checkout.manualTotalEnabled
-      || (!!checkout.totalDiscountType && checkout.totalDiscountType !== 'PERCENTAGE_EXTRA')
-      || !!this.customer()?.firstPurchase;
+      || (!!checkout.totalDiscountType && checkout.totalDiscountType !== 'PERCENTAGE_EXTRA');
     this.cart.update(items => items.map(item => ({ ...item, discountType: undefined, discountValue: undefined })));
     const keepSurcharge = checkout.totalDiscountType === 'PERCENTAGE_EXTRA';
     this.checkoutForm.patchValue({
@@ -217,6 +229,12 @@ export class VentasComponent implements OnInit {
       manualTotal: 0,
       ...(keepSurcharge ? {} : { totalDiscountType: '', totalDiscountValue: 0 })
     });
+    return hadDiscounts;
+  }
+
+  /** El cupón no se acumula: quita los demás descuentos (y deja pendiente la bienvenida). */
+  private applyCoupon(coupon: Coupon): void {
+    const hadDiscounts = this.clearManualDiscounts() || !!this.customer()?.firstPurchase;
     this.coupon.set(coupon);
     this.snack.open(
       `Cupón ${coupon.code} aplicado (${coupon.discountPercent}%)` + (hadDiscounts ? '. Se quitaron los otros descuentos.' : ''),
@@ -224,7 +242,7 @@ export class VentasComponent implements OnInit {
   }
 
   updateItemDiscount(productId: string, discountType?: DiscountType | '', discountValue?: number): void {
-    if (this.coupon()) return;
+    if (this.coupon() || isExclusiveRaffle(this.activeRaffle)) return;
     this.cart.set(this.cart().map(i => {
       if (i.product.id !== productId) return i;
       const next = { ...i };
@@ -250,9 +268,24 @@ export class VentasComponent implements OnInit {
       width: '560px',
       maxWidth: '95vw',
       panelClass: 'responsive-dialog'
-    }).afterClosed().subscribe((customer: Customer | undefined) => {
-      if (customer) this.customer.set(customer);
+    }).afterClosed().subscribe((result: CustomerDialogResult | undefined) => {
+      if (!result) return;
+      this.customer.set(result.customer);
+      this.raffleResult.set(result.raffleResult);
+      // Los premios no acumulables reemplazan los demás descuentos, igual que el cupón.
+      const prize = this.activeRaffle;
+      if (prize && isExclusiveRaffle(prize)) {
+        const hadDiscounts = this.clearManualDiscounts();
+        this.snack.open(
+          `${prize.label}${hadDiscounts ? ' Se quitaron los otros descuentos.' : ''}`,
+          'Cerrar', { duration: 4000 });
+      }
     });
+  }
+
+  removeCustomer(): void {
+    this.customer.set(null);
+    this.raffleResult.set(null);
   }
 
   /** Dar de baja lo que está en el carrito (productos que se tiran). */
@@ -295,6 +328,7 @@ export class VentasComponent implements OnInit {
   clearCart(): void {
     this.cart.set([]);
     this.customer.set(null);
+    this.raffleResult.set(null);
     this.coupon.set(null);
     this.checkoutForm.reset({
       paymentMethod: 'EFECTIVO',
@@ -358,9 +392,11 @@ export class VentasComponent implements OnInit {
       ? Math.round(estimated * WELCOME_DISCOUNT_PERCENT) / 100
       : 0;
     const couponDiscount = coupon ? Math.round(estimated * coupon.discountPercent) / 100 : 0;
+    const raffle = this.activeRaffle;
+    const raffleDiscount = raffle ? Math.round(estimated * raffle.discountPercent!) / 100 : 0;
     const requiredTotal = !coupon && checkout.manualTotalEnabled && checkout.manualTotal > 0
       ? checkout.manualTotal
-      : Math.round((estimated - welcome - couponDiscount) * 100) / 100;
+      : Math.round((estimated - welcome - couponDiscount - raffleDiscount) * 100) / 100;
 
     if (checkout.paymentMethod === 'EFECTIVO') {
       if (!checkout.amountReceived || checkout.amountReceived < requiredTotal) {
@@ -388,7 +424,8 @@ export class VentasComponent implements OnInit {
       ...totalDiscount,
       ...(useManualTotal ? { manualTotal: checkout.manualTotal } : {}),
       ...(this.customer() ? { customerId: this.customer()!.id } : {}),
-      ...(this.coupon() ? { couponCode: this.coupon()!.code } : {})
+      ...(this.coupon() ? { couponCode: this.coupon()!.code } : {}),
+      ...(raffle ? { rafflePrize: raffle.type } : {})
     };
 
     if (allowsPartialCash) {
