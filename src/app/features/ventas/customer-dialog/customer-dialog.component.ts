@@ -125,6 +125,9 @@ function contactRequired(group: AbstractControl): ValidationErrors | null {
             <mat-icon>refresh</mat-icon> Reintentar
           </button>
         } @else {
+          @if (revealed() && canSkip()) {
+            <button mat-button (click)="skip()">Omitir sorteo</button>
+          }
           <button mat-flat-button color="primary" [disabled]="!revealed()" (click)="finish()">
             <mat-icon>check</mat-icon> Continuar
           </button>
@@ -286,6 +289,19 @@ export class CustomerDialogComponent implements OnDestroy {
     const customer = this.associated();
     if (!customer) return;
     this.ref.close({ customer, raffleResult: this.raffle() ?? { type: 'NO_PRIZE', label: '' } });
+  }
+
+  /** Asocia el cliente sin que valga el premio ganado. */
+  skip(): void {
+    const customer = this.associated();
+    if (!customer) return;
+    this.ref.close({ customer, raffleResult: { type: 'NO_PRIZE', label: '' } });
+  }
+
+  /** La bienvenida no es del sorteo (la define el cliente nuevo), así que no se omite desde acá. */
+  canSkip(): boolean {
+    const type = this.raffle()?.type;
+    return !!type && type !== 'NO_PRIZE' && type !== 'WELCOME';
   }
 
   accumulable(result: RaffleResult): boolean {
